@@ -1,0 +1,95 @@
+
+from pathlib import Path
+
+import pandas as pd
+
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import accuracy_score, f1_score
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+train_df = pd.read_csv(ROOT / "outputs/splits/train.csv")
+val_df = pd.read_csv(ROOT / "outputs/splits/validation.csv")
+
+numeric_features = [
+    "tenure_months", "age", "add_on_count",
+    "monthly_recharge_inr", "hours_watched_per_week",
+    "hd_hours_per_week", "sports_hours_per_week",
+    "channels_watched", "support_calls_90d",
+    "n_success_6m", "n_failed_6m", "recency_days"
+]
+
+categorical_features = [
+    "city", "plan_id", "payment_mode", "auto_renew"
+]
+
+features = numeric_features + categorical_features
+
+X_train = train_df[features]
+y_train = train_df["churned"]
+
+X_val = val_df[features]
+y_val = val_df["churned"]
+
+
+def create_preprocessor():
+    numeric_pipeline = Pipeline([
+        ("imputer", SimpleImputer(strategy="median")),
+        ("scaler", StandardScaler())
+    ])
+
+    categorical_pipeline = Pipeline([
+        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("encoder", OneHotEncoder(handle_unknown="ignore"))
+    ])
+
+    return ColumnTransformer([
+        ("numeric", numeric_pipeline, numeric_features),
+        ("categorical", categorical_pipeline, categorical_features)
+    ])
+
+
+results = []
+
+for depth in range(1, 11):
+
+    model = Pipeline([
+        ("preprocessor", create_preprocessor()),
+        ("classifier", DecisionTreeClassifier(
+            max_depth=depth,
+            random_state=42
+        ))
+    ])
+
+    model.fit(X_train, y_train)
+
+    train_pred = model.predict(X_train)
+    val_pred = model.predict(X_val)
+
+    results.append({
+        "max_depth": depth,
+        "train_accuracy": accuracy_score(y_train, train_pred),
+        "validation_accuracy": accuracy_score(y_val, val_pred),
+        "train_f1": f1_score(y_train, train_pred, zero_division=0),
+        "validation_f1": f1_score(y_val, val_pred, zero_division=0)
+    })
+
+
+results_df = pd.DataFrame(results)
+
+print("\n========== DECISION TREE DEPTH TUNING ==========")
+print(results_df.round(4).to_string(index=False))
+
+best = results_df.loc[results_df["validation_f1"].idxmax()]
+print("\nBest depth:", int(best["max_depth"]))
+print("Best validation F1:", round(best["validation_f1"], 4))
+
+output_path = ROOT / "outputs" / "tree_depth_comparison.csv"
+results_df.to_csv(output_path, index=False)
+
+print("\nSaved:", output_path)

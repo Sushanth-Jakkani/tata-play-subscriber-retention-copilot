@@ -1,0 +1,5 @@
+segment,subscriber_count,avg_tenure,avg_weekly_hours,avg_monthly_recharge,churn_rate
+0,593,23.58,7.08,301.33,0.22
+1,543,34.16,22.24,559.73,0.13
+2,480,34.2,33.64,942.32,0.11
+3,784,6.32,14.85,513.51,0.33
